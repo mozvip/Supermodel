@@ -617,6 +617,45 @@ static Game GetGame(const std::map<std::string, Game>& games, int selectedGameIn
     return game;
 }
 
+static std::string GetRomsDirectory(const Util::Config::Node& config)
+{
+    std::string romsPath = "ROMs";
+    if (config["ROMsPath"].Exists() && !config["ROMsPath"].Empty()) {
+        romsPath = config["ROMsPath"].ValueAs<std::string>();
+    }
+    return romsPath;
+}
+
+static bool RomZipPresent(const Util::Config::Node& config, const Game& game)
+{
+    const std::filesystem::path romsDir(GetRomsDirectory(config));
+
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(romsDir / (game.name + ".zip"), ec)) {
+        return true;
+    }
+
+    ec.clear();
+    return std::filesystem::is_regular_file(romsDir / (game.name + ".ZIP"), ec);
+}
+
+static bool SelectedGameRomZipPresent(const Util::Config::Node& config, const std::map<std::string, Game>& games, int selectedGameIndex)
+{
+    if (selectedGameIndex < 0) {
+        return false;
+    }
+
+    int index = 0;
+    for (const auto& g : games) {
+        if (index == selectedGameIndex) {
+            return RomZipPresent(config, g.second);
+        }
+        index++;
+    }
+
+    return false;
+}
+
 static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<std::string, Game>& games, int& selectedGameIndex, bool& exit, bool& saveSettings, SDL_Window* window, std::shared_ptr<CInputs>& inputs, KeyBindState& kb)
 {
     ImVec4 clear_color = ImVec4(0.0f, 0.5f, 192/255.f, 1.00f);
@@ -632,6 +671,13 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
 
     ImGui::Begin("Custom Window", nullptr, ImGuiWindowFlags_NoTitleBar); // Explicitly set a window name
 
+    static bool showOnlyPresentRoms = false;
+    if (ImGui::Checkbox("Only show ROMs present", &showOnlyPresentRoms)) {
+        if (showOnlyPresentRoms && selectedGameIndex >= 0 && !SelectedGameRomZipPresent(config, games, selectedGameIndex)) {
+            selectedGameIndex = -1;
+        }
+    }
+
     ImGui::BeginChild("TableRegion", ImVec2(0.0f, 200.0f), true, ImGuiWindowFlags_HorizontalScrollbar);
 
     if (ImGui::BeginTable("Games", 5, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit))
@@ -644,15 +690,20 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
 
         ImGui::TableHeadersRow();
 
-        int row = 0;
+        int gameIndex = 0;
         for (const auto& g : games) {
+
+            if (showOnlyPresentRoms && !RomZipPresent(config, g.second)) {
+                gameIndex++;
+                continue;
+            }
 
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
             ImGui::Text("%s", g.second.title.c_str());
             ImGui::TableSetColumnIndex(1);
-            if (ImGui::Selectable(g.second.name.c_str(), selectedGameIndex == row, ImGuiSelectableFlags_SpanAllColumns)) {
-                selectedGameIndex = row;
+            if (ImGui::Selectable(g.second.name.c_str(), selectedGameIndex == gameIndex, ImGuiSelectableFlags_SpanAllColumns)) {
+                selectedGameIndex = gameIndex;
             }
 
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
@@ -666,7 +717,7 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
             ImGui::TableSetColumnIndex(4);
             ImGui::Text("%s", g.second.stepping.c_str());
 
-            row++;
+            gameIndex++;
         }
 
         ImGui::EndTable();
