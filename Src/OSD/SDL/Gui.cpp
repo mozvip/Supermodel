@@ -656,6 +656,16 @@ static bool SelectedGameRomZipPresent(const Util::Config::Node& config, const st
     return false;
 }
 
+static constexpr const char* kGuiOnlyShowPresentRomsKey = "GuiOnlyShowPresentROMs";
+
+static bool GetGuiOnlyShowPresentRoms(const Util::Config::Node& config)
+{
+    if (config[kGuiOnlyShowPresentRomsKey].Exists() && !config[kGuiOnlyShowPresentRomsKey].Empty()) {
+        return config[kGuiOnlyShowPresentRomsKey].ValueAs<bool>();
+    }
+    return false;
+}
+
 static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<std::string, Game>& games, int& selectedGameIndex, bool& exit, bool& saveSettings, SDL_Window* window, std::shared_ptr<CInputs>& inputs, KeyBindState& kb)
 {
     ImVec4 clear_color = ImVec4(0.0f, 0.5f, 192/255.f, 1.00f);
@@ -671,8 +681,9 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
 
     ImGui::Begin("Custom Window", nullptr, ImGuiWindowFlags_NoTitleBar); // Explicitly set a window name
 
-    static bool showOnlyPresentRoms = false;
+    bool showOnlyPresentRoms = GetGuiOnlyShowPresentRoms(config);
     if (ImGui::Checkbox("Only show ROMs present", &showOnlyPresentRoms)) {
+        config[kGuiOnlyShowPresentRomsKey] = showOnlyPresentRoms ? "1" : "0";
         if (showOnlyPresentRoms && selectedGameIndex >= 0 && !SelectedGameRomZipPresent(config, games, selectedGameIndex)) {
             selectedGameIndex = -1;
         }
@@ -930,6 +941,8 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
     std::vector<std::string> romFiles;
     std::string path;
 
+    const Util::Config::Node initialConfig = config;
+
     // Main loop
     std::shared_ptr<CInputs> inputs;
     bool saveSettings = true;
@@ -973,9 +986,14 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
         romFiles.emplace_back(path);
     }
     
-    if (saveSettings) {
-        Util::Config::WriteINIFile(configPath, config, "");
+    const bool guiOnlyShowPresentRoms = GetGuiOnlyShowPresentRoms(config);
+    if (!saveSettings) {
+        // User opted out of saving emulator settings, but still persist GUI preference.
+        config = initialConfig;
+        config[kGuiOnlyShowPresentRomsKey] = guiOnlyShowPresentRoms ? "1" : "0";
     }
+
+    Util::Config::WriteINIFile(configPath, config, "");
 
     // Cleanup resources
     ImGui_ImplOpenGL3_Shutdown();
