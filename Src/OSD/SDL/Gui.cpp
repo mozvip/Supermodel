@@ -173,6 +173,60 @@ static void CreateControls(Util::Config::Node& config, const std::string group)
 
                     if (vRange->GetGroup() == group) {
 
+                        // Special-case: present resolution presets as a single dropdown instead of raw X/Y inputs.
+                        // This keeps the underlying config keys the same (XResolution/YResolution) but makes the GUI friendlier.
+                        if (group == "Video")
+                        {
+                            if (key == "YResolution")
+                            {
+                                // Handled together with XResolution.
+                                continue;
+                            }
+                            else if (key == "XResolution")
+                            {
+                                auto yVal = config["YResolution"].GetValue();
+                                auto yRange = yVal ? yVal->GetValueRange() : nullptr;
+                                auto xPtr = std::get_if<int>(&vRange->tempValue);
+                                auto yPtr = (yRange != nullptr) ? std::get_if<int>(&yRange->tempValue) : nullptr;
+
+                                if (xPtr != nullptr && yPtr != nullptr)
+                                {
+                                    static constexpr int kNativeW = 496;
+                                    static constexpr int kNativeH = 384;
+                                    static constexpr const char* kResLabels[] = {
+                                        "Native Res",
+                                        "Native Res x2",
+                                        "Native Res x3",
+                                        "Native Res x4",
+                                    };
+
+                                    int selectedIndex = 0;
+                                    for (int i = 1; i <= 4; i++)
+                                    {
+                                        if (*xPtr == kNativeW * i && *yPtr == kNativeH * i)
+                                        {
+                                            selectedIndex = i - 1;
+                                            break;
+                                        }
+                                    }
+
+                                    if (ImGui::Combo("Resolution", &selectedIndex, kResLabels, (int)(sizeof(kResLabels) / sizeof(kResLabels[0]))))
+                                    {
+                                        const int scale = selectedIndex + 1;
+                                        vRange->tempValue = kNativeW * scale;
+                                        yRange->tempValue = kNativeH * scale;
+
+                                        // Ensure value ranges stay attached.
+                                        it->GetValue()->SetValueRange(vRange);
+                                        yVal->SetValueRange(yRange);
+                                    }
+
+                                    continue;
+                                }
+                                // Fallback: if tempValue types aren't int for some reason, show normal control.
+                            }
+                        }
+
                         auto index = vRange->GetIndex();
                         auto& list = vRange->GetList();
 
