@@ -187,9 +187,28 @@ static void CreateControls(Util::Config::Node& config, const std::string group)
                             std::vector<std::string> sVector;
                             std::vector<const char*> sVectorChar;
 
+                            const bool isUpscaleMode = (key == "UpscaleMode");
+                            static constexpr const char* kUpscaleModeLabels[] = {
+                                "None (sharp pixels)",
+                                "Biquintic",
+                                "Bilinear",
+                                "Bicubic",
+                            };
+
                             for (auto& l : list) {
                                 auto value = std::get<T>(l);
-                                sVector.emplace_back(std::to_string(value));
+
+                                if constexpr (std::is_same_v<T, int>) {
+                                    if (isUpscaleMode && value >= 0 && value < (int)(sizeof(kUpscaleModeLabels) / sizeof(kUpscaleModeLabels[0]))) {
+                                        sVector.emplace_back(kUpscaleModeLabels[value]);
+                                    }
+                                    else {
+                                        sVector.emplace_back(std::to_string(value));
+                                    }
+                                }
+                                else {
+                                    sVector.emplace_back(std::to_string(value));
+                                }
 
                                 if (value == *valuePtr) {
                                     selectedIndex = loopCount;
@@ -683,7 +702,7 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
 
     bool showOnlyPresentRoms = GetGuiOnlyShowPresentRoms(config);
     if (ImGui::Checkbox("Only show ROMs present", &showOnlyPresentRoms)) {
-        config[kGuiOnlyShowPresentRomsKey] = showOnlyPresentRoms ? "1" : "0";
+        config.Set(kGuiOnlyShowPresentRomsKey, showOnlyPresentRoms);
         if (showOnlyPresentRoms && selectedGameIndex >= 0 && !SelectedGameRomZipPresent(config, games, selectedGameIndex)) {
             selectedGameIndex = -1;
         }
@@ -990,7 +1009,7 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
     if (!saveSettings) {
         // User opted out of saving emulator settings, but still persist GUI preference.
         config = initialConfig;
-        config[kGuiOnlyShowPresentRomsKey] = guiOnlyShowPresentRoms ? "1" : "0";
+        config.Set(kGuiOnlyShowPresentRomsKey, guiOnlyShowPresentRoms);
     }
 
     Util::Config::WriteINIFile(configPath, config, "");
