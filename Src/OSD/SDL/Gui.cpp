@@ -778,13 +778,18 @@ static void GUI(const ImGuiIO& io, Util::Config::Node& config, const std::map<st
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 }
 
-static std::string GetRomPath(int selectedGame, const std::map<std::string, Game>& games)
+static std::string GetRomPath(int selectedGame, const std::map<std::string, Game>& games, const Util::Config::Node& config)
 {
+    std::string romsPath = "ROMs";
+    if (config["ROMsPath"].Exists() && !config["ROMsPath"].Empty()) {
+        romsPath = config["ROMsPath"].ValueAs<std::string>();
+    }
+
     if (selectedGame >= 0) {
         int index = 0;
         for (auto& g : games) {
             if (selectedGame == index) {
-                return (std::filesystem::path("ROMs") / (g.second.name + ".zip")).string();        // todo config rom directory? File dialog will be a bit more tricky cross platform but we can specifiy edit box for manual path entry        
+                return (std::filesystem::path(romsPath) / (g.second.name + ".zip")).string();
             }
             index++;
         }
@@ -889,8 +894,16 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
             ImGui_ImplSDL2_ProcessEvent(&event);
 
             if (event.type == SDL_QUIT) {
-                goto exitNoSave;
+                // Treat window close as a normal exit and persist settings.
+                saveSettings = true;
+                exit = true;
+                running = false;
+                break;
             }
+        }
+
+        if (!running) {
+            break;
         }
 
         GUI(io, config, games, selectedGame, exit, saveSettings, window, inputs, kb);
@@ -904,7 +917,7 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
         }
     }
 
-    path = GetRomPath(selectedGame, games);
+    path = GetRomPath(selectedGame, games, config);
     if (!path.empty()) {
         romFiles.emplace_back(path);
     }
@@ -912,8 +925,6 @@ std::vector<std::string> RunGUI(const std::string& configPath, Util::Config::Nod
     if (saveSettings) {
         Util::Config::WriteINIFile(configPath, config, "");
     }
-
-exitNoSave:
 
     // Cleanup resources
     ImGui_ImplOpenGL3_Shutdown();
